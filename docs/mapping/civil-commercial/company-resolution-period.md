@@ -11,3 +11,5 @@
 | 知悉日未查明 | 一年上限已过则逾期，否则待补证 | `omittedCalendar_missing` |
 
 期间按公历从次日计数，无对应日取月末。沿用旧接口允许事件当日请求。调用方传入 `StatutoryHolidayCalendar.classify` 和两个独立的末日顺延策略（先一年、后六十日）。未过原末日无需查历。已过时按所选策略计算，缺历或冲突不能据以推定逾期，另一期间已确定逾期则足以排除。未新增条文覆盖。
+
+例如 2027-03-01 作出决议，2028-03-01 请求撤销。不顺延时，2027-12-31 知悉已逾期，2028-01-01 知悉正好赶上两个末日（`omittedCalendar_leap_crossing`）。若两个末日同为模拟休假日，次日请求须两项均顺延才在期内（`omittedCalendar_rollover`）。另见闰日夹至月末、缺历与冲突的检验 `omittedCalendar_february`、`omittedCalendar_missing_schedule` 和一般证明 `omittedCalendar_partial`。

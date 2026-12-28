@@ -69,23 +69,130 @@ theorem omittedCalendar_order (hr : r.valid) (hk : k.valid) (hf : f.valid)
     omittedCalendarTiming.expected s a b r (some k) f = .determined .inconsistent := by
   simp [omittedCalendarTiming, LegalModel.withExpected, hr, hk, hf, h]
 
+private theorem comparisonEnd_policy {span : PeriodSpec}
+    (h : comparisonEnd s a r f span = .determined y) :
+    ∃ p, computePeriodEnd r span .excludeStartDay p s = .determined y := by
+  unfold comparisonEnd at h
+  split at h
+  · contradiction
+  · rename_i raw he
+    split at h
+    · exact ⟨.noRollover, he.trans h⟩
+    · exact ⟨a, h⟩
+
+private theorem sixtyDays_lower (hk : k.valid)
+    (hd : comparisonEnd s b k f (.days 60) = .determined d) :
+    k.toOrdinal + 60 ≤ d.toOrdinal := by
+  obtain ⟨p, h⟩ := comparisonEnd_policy hd
+  unfold computePeriodEnd at h
+  cases he : computeRawPeriodEnd k (.days 60) .excludeStartDay s with
+  | unknown why => simp [he] at h
+  | determined raw =>
+    rw [he] at h
+    have eq : raw.toOrdinal = k.toOrdinal + 60 := by
+      simp [computeRawPeriodEnd, hk] at he
+      split at he
+      · rename_i date hd'
+        cases he
+        exact (addDays?_spec hd').2.2
+      · contradiction
+    rw [← eq]
+    cases p with
+    | noRollover => cases h; exact Nat.le_refl _
+    | rolloverToNextWorkday => exact (adjustForHoliday_sound h).2.2.2.1
+
 theorem omittedCalendar_missing (hr : r.valid) (hf : f.valid) (h : r.toOrdinal ≤ f.toOrdinal)
-    (hy : comparisonEnd s a r f (.years 1) = .determined y) (hp : r.toOrdinal < y.toOrdinal) :
+    (hy : comparisonEnd s a r f (.years 1) = .determined y) :
     omittedCalendarTiming.expected s a b r none f =
       .determined (if y.toOrdinal < f.toOrdinal then .expired else .needsEvidence) := by
+  obtain ⟨_, hyear⟩ := comparisonEnd_policy hy
+  have hp := computePeriodEnd_excludeStart_gt hyear
   simp [omittedCalendarTiming, LegalModel.withExpected, hr, hf, Nat.not_lt.mpr h, hy,
     TimeOutcome.map, missing_knowledge _ _ _ _ h hp]
 
 theorem omittedCalendar_known (hr : r.valid) (hk : k.valid) (hf : f.valid)
     (h : r.toOrdinal ≤ k.toOrdinal) (h' : k.toOrdinal ≤ f.toOrdinal)
     (hy : comparisonEnd s a r f (.years 1) = .determined y)
-    (hd : comparisonEnd s b k f (.days 60) = .determined d)
-    (hp : r.toOrdinal < y.toOrdinal) (hs : k.toOrdinal + 60 ≤ d.toOrdinal) :
+    (hd : comparisonEnd s b k f (.days 60) = .determined d) :
     omittedCalendarTiming.expected s a b r (some k) f =
       .determined (if f.toOrdinal ≤ y.toOrdinal ∧ f.toOrdinal ≤ d.toOrdinal
         then .timely else .expired) := by
+  obtain ⟨_, hyear⟩ := comparisonEnd_policy hy
+  have hp := computePeriodEnd_excludeStart_gt hyear
+  have hs := sixtyDays_lower hk hd
   simp [omittedCalendarTiming, LegalModel.withExpected, hr, hk, hf, hy, hd, timing,
     Nat.not_lt.mpr h, Nat.not_lt.mpr h', Nat.not_lt.mpr (Nat.le_trans h h'),
     Nat.not_le.mpr hp, Nat.add_sub_of_le hs, Nat.le_min, and_comm]
+
+theorem omittedCalendar_premature {known : Option Ymd}
+    (hr : r.valid) (hk : known.all Ymd.valid) (hf : f.valid) (h : f.toOrdinal < r.toOrdinal) :
+    omittedCalendarTiming.expected s a b r known f = .determined .inconsistent := by
+  simp [omittedCalendarTiming, LegalModel.withExpected, hr, hk, hf, h]
+
+theorem omittedCalendar_unknown_year {why : TimeUnknownReason}
+    (hr : r.valid) (hf : f.valid) (h : r.toOrdinal ≤ f.toOrdinal)
+    (hy : comparisonEnd s a r f (.years 1) = .unknown why) :
+    omittedCalendarTiming.expected s a b r none f = .unknown why := by
+  simp [omittedCalendarTiming, LegalModel.withExpected, hr, hf, Nat.not_lt.mpr h, hy,
+    TimeOutcome.map]
+
+/-- 缺一份日历时另一期间仍可独立排除请求。两份均缺时保留一年上限的原因。 -/
+theorem omittedCalendar_partial {why : TimeUnknownReason}
+    (hr : r.valid) (hk : k.valid) (hf : f.valid)
+    (h : r.toOrdinal ≤ k.toOrdinal) (h' : k.toOrdinal ≤ f.toOrdinal) :
+    let result := omittedCalendarTiming.expected s a b r (some k) f
+    (comparisonEnd s a r f (.years 1) = .unknown why →
+      result = match comparisonEnd s b k f (.days 60) with
+        | .determined last => if last.toOrdinal < f.toOrdinal then .determined .expired else .unknown why
+        | .unknown _ => .unknown why) ∧
+    (comparisonEnd s a r f (.years 1) = .determined y →
+      comparisonEnd s b k f (.days 60) = .unknown why →
+      result = if y.toOrdinal < f.toOrdinal then .determined .expired else .unknown why) := by
+  dsimp only
+  constructor
+  · intro hy
+    cases hd : comparisonEnd s b k f (.days 60) <;>
+      simp [omittedCalendarTiming, LegalModel.withExpected, hr, hk, hf, hy, hd,
+        Nat.not_lt.mpr h, Nat.not_lt.mpr h', Nat.not_lt.mpr (Nat.le_trans h h')]
+  · intro hy hd
+    simp [omittedCalendarTiming, LegalModel.withExpected, hr, hk, hf, hy, hd,
+      Nat.not_lt.mpr h, Nat.not_lt.mpr h', Nat.not_lt.mpr (Nat.le_trans h h')]
+
+/-- 不顺延时，第 305 天和第 306 天知悉的差异，以及未查明知悉日的分支。 -/
+theorem omittedCalendar_leap_crossing :
+    let check := fun k => omittedCalendarTiming.expected (StatutoryHolidayCalendar.empty).classify
+      .noRollover .noRollover ⟨2027,3,1⟩ k ⟨2028,3,1⟩
+    check (some ⟨2027,12,31⟩) = .determined .expired ∧
+    check (some ⟨2028,1,1⟩) = .determined .timely ∧
+    check none = .determined .needsEvidence ∧
+    timing (.omitted (some 306)) 0 366 365 0 = .expired := by decide +kernel
+
+/-- 模拟两项末日同为休假日，任一项不顺延均会改变结果。 -/
+theorem omittedCalendar_rollover :
+    let s : DaySchedule := fun date =>
+      if date = ⟨2028,3,1⟩ then .statutoryHoliday else .workday
+    let check := fun p q => omittedCalendarTiming.expected s p q
+      ⟨2027,3,1⟩ (some ⟨2028,1,1⟩) ⟨2028,3,2⟩
+    check .rolloverToNextWorkday .rolloverToNextWorkday = .determined .timely ∧
+    check .noRollover .rolloverToNextWorkday = .determined .expired ∧
+    check .rolloverToNextWorkday .noRollover = .determined .expired := by decide +kernel
+
+/-- 一项已过期时，另一项缺历不能掩盖逾期。未过期时保留日历错误。 -/
+theorem omittedCalendar_missing_schedule :
+    let check := fun s p q => omittedCalendarTiming.expected s p q
+      ⟨2027,3,1⟩ (some ⟨2028,1,1⟩) ⟨2028,3,2⟩
+    let empty := StatutoryHolidayCalendar.empty.classify
+    check empty .noRollover .rolloverToNextWorkday = .determined .expired ∧
+    check empty .rolloverToNextWorkday .noRollover = .determined .expired ∧
+    check empty .rolloverToNextWorkday .rolloverToNextWorkday = .unknown .missingHolidayData ∧
+    check (fun _ => .conflict) .rolloverToNextWorkday .rolloverToNextWorkday =
+      .unknown .scheduleConflict := by decide +kernel
+
+theorem omittedCalendar_february :
+    let check := omittedCalendarTiming.expected StatutoryHolidayCalendar.empty.classify
+      .noRollover .noRollover ⟨2028,2,29⟩ none
+    check ⟨2029,2,28⟩ = .determined .needsEvidence ∧
+    check ⟨2029,3,1⟩ = .determined .expired ∧
+    check ⟨2029,2,29⟩ = .unknown .invalidDate := by decide +kernel
 
 end CnLaw.Semantics.CompanyLaw.ResolutionRemedies
