@@ -199,4 +199,93 @@ theorem omittedCalendar_february :
     check ⟨2029,3,1⟩ = .determined .expired ∧
     check ⟨2029,2,29⟩ = .unknown .invalidDate := by decide +kernel
 
+/-! 第 26 条有三条抽取记录。第 1 款只核对既有规则的文字，不进入上述日期函数。 -/
+open CnLaw.LegalModel
+
+@[legal_model, legal_non_action]
+inductive ResolutionLimit where
+  | proceduralOrCharterGround
+  | ordinaryDays (days : Nat)
+  | minorProceduralException
+  | discoveryDays (days : Nat)
+  | extinguishedAfterYears (years : Nat)
+  deriving DecidableEq, Repr
+
+@[legal_model] def ordinaryFull : LegalModel (List ResolutionLimit) :=
+  art26ResolutionRevocable.withExpected
+    [.proceduralOrCharterGround, .ordinaryDays 60, .minorProceduralException]
+    (scopeNote := "第一款完整事由和但书，轻微瑕疵例外只针对召集程序或表决方式。")
+
+@[legal_model] def ordinaryFullTerms : EnumerationMapping ordinaryFull :=
+  ordinaryFull.mapAtoms
+    [("公司股东会、董事会的会议召集程序、表决方式违反法律、行政法规或者公司章程，或者决议内容违反公司章程的", .proceduralOrCharterGround),
+     ("股东自决议作出之日起六十日内，可以请求人民法院撤销", .ordinaryDays 60),
+     ("但是，股东会、董事会的会议召集程序或者表决方式仅有轻微瑕疵，对决议未产生实质影响的除外", .minorProceduralException)]
+
+@[legal_model] def ordinaryRule : LegalModel (List ResolutionLimit) :=
+  art26ResolutionRevocable.atSource
+    (LawSource.SourceText.inEdition ⟨"cn_03_007", "2023-12-29"⟩ (.ordinary 26) "1"
+      "股东自决议作出之日起六十日内，可以请求人民法院撤销。")
+    [.ordinaryDays 60] (conclusion := "普通期限自决议作出起六十日。")
+    (scopeNote := "第一款抽取引文只含请求期限，事由与但书另核对结构化字段。")
+
+@[legal_model] def ordinaryTerms : EnumerationMapping ordinaryRule :=
+  ordinaryRule.mapSingleExplicit "股东自决议作出之日起六十日内，可以请求人民法院撤销" [.ordinaryDays 60]
+
+@[norm_projection] def ordinaryProjection : EnumerationProjection ordinaryRule :=
+  ordinaryTerms.statement .right "股东"
+    (prerequisites := ["会议召集程序、表决方式违反法律、行政法规或者公司章程，或者决议内容违反公司章程"])
+    (exceptions := ["会议召集程序或者表决方式仅有轻微瑕疵，对决议未产生实质影响"])
+    (proceduralTiming := some "自决议作出之日起六十日内")
+    (quantityConstraint := some "六十日")
+    (decode := ordinaryTerms.decodeExact "请求人民法院撤销决议" "股东自决议作出之日起六十日内，可以请求人民法院撤销")
+    (wrongActors := ["董事"]) (variants := [(fun _ => "确认决议无效", none)])
+
+@[legal_model] def discoveryRule : LegalModel (List ResolutionLimit) :=
+  art26ResolutionRevocable.atSource
+    (LawSource.SourceText.inEdition ⟨"cn_03_007", "2023-12-29"⟩ (.ordinary 26) "2"
+      "未被通知参加股东会会议的股东自知道或者应当知道股东会决议作出之日起六十日内，可以请求人民法院撤销")
+    [.discoveryDays 60] (conclusion := "未获通知股东的六十日从知道或应当知道决议作出之日起算。")
+    (scopeNote := "第二款前段，仍受后段一年上限约束。")
+
+@[legal_model] def discoveryTerms : EnumerationMapping discoveryRule :=
+  discoveryRule.mapSingleExplicit
+    "未被通知参加股东会会议的股东自知道或者应当知道股东会决议作出之日起六十日内，可以请求人民法院撤销" [.discoveryDays 60]
+
+@[norm_projection] def discoveryProjection : EnumerationProjection discoveryRule :=
+  discoveryTerms.statement .right "未被通知参加股东会会议的股东"
+    (prerequisites := ["未被通知参加股东会会议"])
+    (proceduralTiming := some "自知道或者应当知道股东会决议作出之日起六十日内")
+    (quantityConstraint := some "六十日")
+    (decode := discoveryTerms.decodeExact "请求人民法院撤销决议"
+      "未被通知参加股东会会议的股东自知道或者应当知道股东会决议作出之日起六十日内，可以请求人民法院撤销")
+    (wrongActors := ["股东"]) (variants := [(fun _ => "确认决议无效", none)])
+
+@[legal_model] def extinctionRule : LegalModel (List ResolutionLimit) :=
+  art26ResolutionRevocable.atSource
+    (LawSource.SourceText.inEdition ⟨"cn_03_007", "2023-12-29"⟩ (.ordinary 26) "2"
+      "自决议作出之日起一年内没有行使撤销权的，撤销权消灭。")
+    [.extinguishedAfterYears 1] (conclusion := "自决议作出之日起一年内不行使则撤销权消灭。")
+    (scopeNote := "第二款后段，以决议作出日为起点。")
+
+@[legal_model] def extinctionTerms : EnumerationMapping extinctionRule :=
+  extinctionRule.mapSingleExplicit "自决议作出之日起一年内没有行使撤销权的，撤销权消灭" [.extinguishedAfterYears 1]
+
+@[norm_projection] def extinctionProjection : EnumerationProjection extinctionRule :=
+  extinctionTerms.statement .effect "股东"
+    (prerequisites := ["自决议作出之日起一年内没有行使撤销权"])
+    (proceduralTiming := some "自决议作出之日起一年内")
+    (quantityConstraint := some "一年")
+    (decode := extinctionTerms.decodeExact "撤销权消灭" "自决议作出之日起一年内没有行使撤销权的，撤销权消灭")
+    (wrongActors := ["公司"]) (variants := [(fun _ => "撤销权中止", none)])
+
+/-- 三条记录与日期入口同法同版，第二款两段恰好拼回原有依据。 -/
+theorem resolutionLimit_sources :
+    ordinaryRule.provision = omittedCalendarTiming.provision ∧
+    discoveryRule.provision = { ordinaryRule.provision with paragraph := "2" } ∧
+    extinctionRule.provision = discoveryRule.provision ∧
+    omittedCalendarTiming.reading.supporting.map (fun x => x.source) =
+      [⟨discoveryRule.provision, discoveryRule.quotation ++ "；" ++ extinctionRule.quotation⟩] := by
+  decide +kernel
+
 end CnLaw.Semantics.CompanyLaw.ResolutionRemedies
