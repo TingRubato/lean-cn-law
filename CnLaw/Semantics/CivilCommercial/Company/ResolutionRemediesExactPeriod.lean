@@ -47,12 +47,14 @@ def comparisonEnd (s : DaySchedule) (policy : HolidayPolicy) (start filed : Ymd)
 
 variable {s : DaySchedule} {a b : HolidayPolicy} {r k f y d : Ymd}
 
+@[legal_auxiliary "原末日以内的日期比较无需查历"]
 theorem comparisonEnd_raw {span : PeriodSpec}
     (h : computePeriodEnd r span .excludeStartDay .noRollover s = .determined y)
     (hf : f.toOrdinal ≤ y.toOrdinal) :
     comparisonEnd s a r f span = .determined y := by
   simp [comparisonEnd, h, hf]
 
+@[legal_auxiliary "超过原末日时按给定策略计算日期"]
 theorem comparisonEnd_late {span : PeriodSpec}
     (h : computePeriodEnd r span .excludeStartDay .noRollover s = .determined y)
     (hf : y.toOrdinal < f.toOrdinal) :
@@ -69,6 +71,7 @@ theorem omittedCalendar_order (hr : r.valid) (hk : k.valid) (hf : f.valid)
     omittedCalendarTiming.expected s a b r (some k) f = .determined .inconsistent := by
   simp [omittedCalendarTiming, LegalModel.withExpected, hr, hk, hf, h]
 
+@[legal_auxiliary "比较日期来自期间计算函数的某一策略"]
 private theorem comparisonEnd_policy {span : PeriodSpec}
     (h : comparisonEnd s a r f span = .determined y) :
     ∃ p, computePeriodEnd r span .excludeStartDay p s = .determined y := by
@@ -80,6 +83,7 @@ private theorem comparisonEnd_policy {span : PeriodSpec}
     · exact ⟨.noRollover, he.trans h⟩
     · exact ⟨a, h⟩
 
+@[legal_auxiliary "顺延后的日期不早于起点加六十天"]
 private theorem sixtyDays_lower (hk : k.valid)
     (hd : comparisonEnd s b k f (.days 60) = .determined d) :
     k.toOrdinal + 60 ≤ d.toOrdinal := by
