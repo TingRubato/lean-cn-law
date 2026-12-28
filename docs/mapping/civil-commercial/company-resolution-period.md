@@ -1,0 +1,13 @@
+## 未收到股东会通知，何时还能请求撤销决议？
+
+模块 `CnLaw.Semantics.CivilCommercial.Company.ResolutionRemediesExactPeriod`，命名空间 `CnLaw.Semantics.CompanyLaw.ResolutionRemedies`。
+
+《公司法》（2023 年修订，2024 年 7 月 1 日施行）第 26 条第 2 款。沿用 `art26ResolutionRevocable` 的法源，以 `omittedCalendarTiming` 衔接 `timing`。仅适用于已确认未被通知参加股东会的股东，不判断决议瑕疵、诉权主体或日内截止时刻。知悉日指经核定的知道或应当知道之日。
+
+| 场景 | 结果 | 定理 |
+|---|---|---|
+| 日期非法或先后矛盾 | 非法日期返回未知，知悉早于决议或晚于请求表示事实矛盾 | `omittedCalendar_invalid`、`omittedCalendar_order` |
+| 知悉日已查明 | 决议日起一年与知悉日起六十日均未超过，才在期内，末日可请求 | `omittedCalendar_known` |
+| 知悉日未查明 | 一年上限已过则逾期，否则待补证 | `omittedCalendar_missing` |
+
+期间按公历从次日计数，无对应日取月末。沿用旧接口允许事件当日请求。调用方传入 `StatutoryHolidayCalendar.classify` 和两个独立的末日顺延策略（先一年、后六十日）。未过原末日无需查历。已过时按所选策略计算，缺历或冲突不能据以推定逾期，另一期间已确定逾期则足以排除。未新增条文覆盖。
