@@ -25,10 +25,12 @@ def calendarWindow (months : Nat) (act accepted : Ymd) : Option Bool := do
     (conclusion := "按受理日向前回溯六个月核对清偿日期。")
     (scopeNote := "仅普通直接受理，双端含当日，不顺延。日期非法或回溯越界返回未知，不判定清偿可否撤销。")
 
+@[legal_auxiliary "公历日期校验或减月失败的充要条件"]
 theorem calendarWindow_none (n : Nat) (a t : Ymd) :
     calendarWindow n a t = none ↔ a.valid = false ∨ t.subMonthsClamped? n = none := by
   cases h : a.valid <;> cases e : t.subMonthsClamped? n <;> simp [calendarWindow, h, e, guard]
 
+@[legal_auxiliary "有序日序差与闭区间成员关系等价"]
 theorem calendarWindow_bounds (n : Nat) (a t b : Ymd) (ha : a.valid = true)
     (hb : t.subMonthsClamped? n = some b) (hle : b.toOrdinal ≤ t.toOrdinal) :
     calendarWindow n a t = some (decide (b.toOrdinal ≤ a.toOrdinal ∧ a.toOrdinal ≤ t.toOrdinal)) := by
